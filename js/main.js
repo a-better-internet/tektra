@@ -603,7 +603,8 @@ recBtn.addEventListener('click', async () => {
   };
   show();
   recTimer = setInterval(show, 500);
-  log(`Recording started: 24-bit WAV at ${(engine.ctx.sampleRate / 1000).toFixed(1)} kHz.`);
+  const rate = engine.ctx.sampleRate;
+  log(`Recording started: 24-bit / 48 kHz WAV${rate === 48000 ? ', exactly as the engine makes it' : `, converted from the browser’s ${(rate / 1000).toFixed(1)} kHz`}.`);
 });
 
 /* ---------- first words ---------- */

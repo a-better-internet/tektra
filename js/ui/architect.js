@@ -232,7 +232,7 @@ export function buildArchitecture(root, api) {
 
   /* ---- output ---- */
   const recBtn = h('button', { type: 'button', class: 'btn btn--small', id: 'record-toggle' }, 'Record output');
-  const recInfo = h('span', { class: 'live', id: 'record-info', text: 'Lossless 24-bit WAV at the engine’s own sample rate, taken after the limiter and before the Level knob, so the file is the same whatever you listen at. Very long sessions continue in a new file every 3.7 hours or so, with no gap.' });
+  const recInfo = h('span', { class: 'live', id: 'record-info', text: '24-bit / 48 kHz WAV, uncompressed, taken after the limiter and before the Level knob, so the file is the same whatever you listen at. If the browser runs at another rate, the recording is converted to 48 kHz with a high-quality resampler. Very long sessions continue in a new file every 3.7 hours or so, with no gap.' });
   const recFiles = h('ul', { class: 'record__files', id: 'record-files' });
   const outCard = card('out', 'O', 'Output', 'What reaches the speakers. The loop is the system; the dry cascade and reels are its raw material.',
     h('div', { class: 'knobs knobs--row' },

@@ -88,8 +88,9 @@ The signal chain is gain-staged to stay clean:
 
 No sample can reach full scale. Every architecture peaks at or below −1 dBTP. With every control turned to its maximum at once, true peaks stay within 0.1 dB of the ceiling.
 
-**Record output** captures the finished signal straight from the engine: after the limiter, before the Level knob, at the engine's sample rate (48 kHz).
-* **Lossless:** 24-bit PCM WAV, with no codec and no resampling. In testing, a browser recording matched the engine's own output to within one 24-bit step on every sample.
+**Record output** captures the finished signal straight from the engine, after the limiter and before the Level knob. Files are always **24-bit / 48 kHz** PCM WAV.
+* **Exact at 48 kHz:** the engine asks the browser for 48 kHz, and when it gets it nothing is converted. In testing, a browser recording matched the offline engine sample for sample.
+* **Converted otherwise:** a browser that keeps the sound device's own rate (44.1 or 96 kHz, say) is converted to 48 kHz by a windowed-sinc resampler (Kaiser window, 32 zero crossings each side). In tests it was flat to 19 kHz within 0.2 dB, everything other than the tone was more than 118 dB down, anything above 24 kHz was rejected by 120 dB, and the length came out exact. The log says which happened.
 * **Self-describing:** each file is tagged with the architecture's name and code.
 * **Long sessions:** very long recordings continue in a new file every 3.7 hours or so (the WAV size limit), with no gap.
 * **Live readout:** the recording shows its peak level and counts any clipped samples. There shouldn't be any.
