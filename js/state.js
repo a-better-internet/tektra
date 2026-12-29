@@ -108,7 +108,7 @@ export function defaultArch() {
     drive: 1,
     loop: { fb: 0.9, time: 3.3, spread: 1.27, tone: 0.95, shift: 0.2, shiftSpread: 1, smear: 0.45, decay: 0.7, cross: 0.25 },
     bank: { q: 8, gains: bumps([[4, 2.5, 0.55], [11, 2.2, 0.6], [17, 1.8, 0.65], [21.5, 1.5, 0.35]], 0.15) },
-    homeo: { ceil: 6, strength: 0.8, release: 2.5, breath: 0.3, depth: 3.5, metab: 1, temper: 0.6 },
+    homeo: { ceil: 6, strength: 0.8, release: 2.5, breath: 0.3, depth: 3.5, metab: 1, temper: 0.6, ear: 0.7, comfort: 0.5 },
     // Gentle by default: pitch is only nudged by slow spectral balance, never
     // by the breath, and the strongest pins shape timbre rather than pitch.
     matrix: [
@@ -154,6 +154,8 @@ function variant(name, description, edit) {
       const a = defaultArch();
       a.name = name;
       edit(a);
+      // presets that set their homeostat wholesale still get the ear
+      a.homeo = { ...defaultArch().homeo, ...a.homeo };
       return a;
     },
   };
@@ -253,6 +255,9 @@ export const PRESETS = [
     a.bank = { q: 14, gains: bumps([[13, 2, 0.6], [18, 1.5, 0.8], [22, 1.2, 0.5]], 0.05) };
     a.out.dry = 0.05;
     a.homeo.temper = 0.5;
+    // glass is its nature: a gentler ear that tolerates more brightness
+    a.homeo.ear = 0.3;
+    a.homeo.comfort = 1.5;
     a.helm.era = 8;
     a.helm.setpoint = -24;
     a.helm.warmth = 0;
@@ -343,7 +348,7 @@ export function deriveArch(word) {
   const list = [];
   for (let i = 0; i < nb; i++) list.push([range(1, 22), range(1, 4), range(0.3, 0.9)]);
   a.bank = { q: round(range(3, 11), 2), gains: bumps(list, round(range(0.05, 0.2))) };
-  a.homeo = { ceil: Math.round(range(3, 10)), strength: round(range(0.6, 1)), release: round(range(1, 4)), breath: round(range(0.15, 0.5)), depth: round(range(2.5, 5), 1), metab: 1, temper: 0.6 };
+  a.homeo = { ceil: Math.round(range(3, 10)), strength: round(range(0.6, 1)), release: round(range(1, 4)), breath: round(range(0.15, 0.5)), depth: round(range(2.5, 5), 1), metab: 1, temper: 0.6, ear: 0.7, comfort: 0.5 };
   const pins = new Map();
   const nPins = 11 + Math.floor(r() * 9);
   for (let i = 0; i < nPins; i++) {
@@ -422,6 +427,7 @@ export function normalizeArch(input) {
     release: num(H.release, d.homeo.release, 0.05, 30), breath: num(H.breath, d.homeo.breath, 0, 2),
     depth: num(H.depth, d.homeo.depth, 1, 24), metab: num(H.metab, d.homeo.metab, 0, 2),
     temper: num(H.temper, d.homeo.temper, 0, 1),
+    ear: num(H.ear, d.homeo.ear, 0, 1), comfort: num(H.comfort, d.homeo.comfort, 0.1, 2),
   };
   if (Array.isArray(input.matrix)) {
     const seen = new Map();

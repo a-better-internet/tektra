@@ -164,6 +164,18 @@ const TPH = (() => {
 })();
 const tpHist = [new Float64Array(32), new Float64Array(32)];
 let tpI = 0, truePeak = 0, samplePeak = 0;
+/* Harshness: energy above 2 kHz, and roughness, the 20-150 Hz flutter of the
+   1-5 kHz band that the ear hears as grating. Both per minute. */
+const bq = (kind, f, q) => {
+  const w = 2 * Math.PI * f / opt.sr, c = Math.cos(w), al = Math.sin(w) / (2 * q), a0 = 1 + al;
+  const k = kind === 'hp' ? (1 + c) / 2 : (1 - c) / 2;
+  const o = { b0: k / a0, b1: (kind === 'hp' ? -2 * k : 2 * k) / a0, b2: k / a0, a1: -2 * c / a0, a2: (1 - al) / a0, z1: 0, z2: 0 };
+  o.run = (x) => { const y = o.b0 * x + o.z1; o.z1 = o.b1 * x - o.a1 * y + o.z2; o.z2 = o.b2 * x - o.a2 * y; return y; };
+  return o;
+};
+const hz = { hp2k: bq('hp', 2000, 0.707), bh: bq('hp', 1000, 0.707), bl: bq('lp', 5000, 0.707), env: 0, envSlow: 0, mod: 0,
+  kE: 1 - Math.exp(-2 * Math.PI * 150 / opt.sr), kS: 1 - Math.exp(-2 * Math.PI * 20 / opt.sr),
+  tot: 0, hi: 0, band: 0, modSq: 0, envSum: 0, n: 0, rows: [] };
 const lev = { n: 0, lim1: 0, lim3: 0, gov1: 0, gov3: 0, alc1: 0, alc3: 0, limMin: 1, govMin: 1, alcMin: 1 };
 const outL = new Float32Array(N), outR = new Float32Array(N);
 const outputs = [[outL, outR]];
@@ -282,6 +294,21 @@ for (let b = 0; b < total; b++) {
   }
   for (let i = 0; i < N; i++) {
     const n = b * N + i;
+    {
+      const m = (outL[i] + outR[i]) * 0.5, h = hz.hp2k.run(m), bb = hz.bl.run(hz.bh.run(m));
+      hz.tot += m * m; hz.hi += h * h; hz.band += bb * bb;
+      const a = bb < 0 ? -bb : bb;
+      hz.env += (a - hz.env) * hz.kE; hz.envSlow += (hz.env - hz.envSlow) * hz.kS;
+      const md = hz.env - hz.envSlow;
+      hz.modSq += md * md; hz.envSum += hz.envSlow;
+      if (++hz.n === opt.sr * 60) {
+        const share = hz.hi / (hz.tot + 1e-20), bandShare = hz.band / (hz.tot + 1e-20);
+        const depth = Math.sqrt(hz.modSq / hz.n) / (hz.envSum / hz.n + 1e-12);
+        // roughness counts only as far as the band is heard: depth times the band's share, in percent
+        hz.rows.push({ hi: 100 * share, rough: 100 * depth * Math.sqrt(bandShare) });
+        hz.tot = hz.hi = hz.band = hz.modSq = hz.envSum = 0; hz.n = 0;
+      }
+    }
     { const mono = (outL[i] + outR[i]) * 0.5; envAcc += mono * mono; if (++envN === ENV_HOP) { env[envI++] = Math.sqrt(envAcc / ENV_HOP); envAcc = 0; envN = 0; } }
     const l = outL[i], r = outR[i];
     if (l !== l || r !== r) nanCount++;
@@ -344,7 +371,7 @@ for (let b = 0; b < total; b++) {
     }
     if (m.el >= nextSec) {
       nextSec = Math.floor(m.el) + 1;
-      sec.push({ t: m.el, gens: Array.from(m.gens), tape: m.stat[5], shift: m.stat[6], out: acc.out / acc.n, cent: 2 ** (acc.cent / acc.n), warm: m.stat.length > 24 ? m.stat[24] : 0 });
+      sec.push({ t: m.el, gens: Array.from(m.gens), tape: m.stat[5], shift: m.stat[6], out: acc.out / acc.n, cent: 2 ** (acc.cent / acc.n), warm: m.stat.length > 24 ? m.stat[24] : 0, harsh: m.stat.length > 28 ? m.stat[27] : 0, fat: m.stat.length > 28 ? m.stat[28] : 0 });
       acc = { n: 0, out: 0, cent: 0 };
     }
     const s = m.stat;
@@ -526,6 +553,19 @@ if (metab.length) {
   const db = (v) => (20 * Math.log10(v + 1e-12)).toFixed(2);
   const pc = (x) => ((100 * x) / Math.max(1, lev.n)).toFixed(2);
   console.log(`Levels: sample peak ${db(samplePeak)} dBFS, true peak ${db(truePeak)} dBTP (output after the Level knob).`);
+  if (hz.rows.length >= 2) {
+    const R = hz.rows, k = Math.max(1, Math.min(5, Math.floor(R.length / 3)));
+    const avg = (a, f) => a.reduce((s, x) => s + f(x), 0) / a.length;
+    const a = R.slice(0, k), z = R.slice(-k);
+    console.log(`Harshness: above 2 kHz ${avg(a, (x) => x.hi).toFixed(1)}% → ${avg(z, (x) => x.hi).toFixed(1)}% of the energy, roughness ${avg(a, (x) => x.rough).toFixed(1)} → ${avg(z, (x) => x.rough).toFixed(1)} (first ${k} min → last ${k} min); worst minute ${Math.max(...R.map((x) => x.hi)).toFixed(1)}% above 2 kHz, roughness ${Math.max(...R.map((x) => x.rough)).toFixed(1)}.`);
+    console.log(`  per minute, % above 2 kHz: ${R.map((x) => x.hi.toFixed(1)).join(' ')}`);
+    const Hs = sec.filter((x) => x.t > 30);
+    if (Hs.length) {
+      const q = (arr, p) => { const v = arr.slice().sort((a, b) => a - b); return v[Math.min(v.length - 1, Math.floor(p * v.length))]; };
+      const h = Hs.map((x) => x.harsh), f = Hs.map((x) => x.fat);
+      console.log(`  the ear's reading ${q(h, 0.1).toFixed(3)} / ${q(h, 0.5).toFixed(3)} / ${q(h, 0.9).toFixed(3)} (10th, median, 90th); tired ${(100 * f.filter((v) => v > 0.05).length / f.length).toFixed(0)}% of the time, fatigue median ${q(f, 0.5).toFixed(2)}, most ${Math.max(...f).toFixed(2)}`);
+    }
+  }
   console.log(`  limiter: over 1 dB ${pc(lev.lim1)}%, over 3 dB ${pc(lev.lim3)}% of the time, deepest ${db(lev.limMin)} dB`);
   console.log(`  output governor: over 1 dB ${pc(lev.gov1)}%, over 3 dB ${pc(lev.gov3)}%, deepest ${db(lev.govMin)} dB · tape level control: over 1 dB ${pc(lev.alc1)}%, deepest ${db(lev.alcMin)} dB`);
 }

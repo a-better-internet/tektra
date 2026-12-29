@@ -45,6 +45,10 @@ const R_GF = 0, R_FOLD = 4, R_SYNC = 8, R_D = 9, R_DRIVE = 13, R_DL = 14,
   R_OLOOP = 33, R_ODRY = 34, R_OREEL = 35, R_OSPACE = 36, R_REC = 37,
   R_LIVE = 41, R_EXC = 42, R_HMIX = 43, R_HWIN = 44, NRAMP = 45;
 
+// How much more sensitive hearing is in each band than in the body below
+// 1 kHz (dB), roughly the dip of the equal-loudness curves around 3-4 kHz.
+const EAR_DB = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 1.5, 3, 4.5, 5.5, 6, 5.5, 4, 2.5, 1.5, 1];
+const EAR_LIN = EAR_DB.map((d) => Math.pow(10, d / 10));
 const REEL_PAN_L = [0.92, 0.38, 0.8, 0.55];
 const REEL_PAN_R = [0.38, 0.92, 0.55, 0.8];
 
@@ -491,6 +495,7 @@ class KybernetesProcessor extends AudioWorkletProcessor {
     this.shelfL = 0; this.shelfR = 0; this.shelfG = 0; this.shelfK = coef(1 / (TWO_PI * 1800), sr);
     this.govEnv = 0; this.govG = 1;
     this.cmpEnv = 0; this.cmpG = 1; this.cmpT = 1;
+    this.harsh = 0; this.fat = 0;
     this.cascEnv = 0.25; this.cascG = 1; this.cascT = 1; this.xm1 = 0; this.xm2 = 0; this.xEdge = 0;
     this.lvlEnv = 0; this.lvlRef = 0; this.lvlG = 1; this.lvlT = 1;
     this.tpL = new TruePeak(); this.tpR = new TruePeak();
@@ -537,6 +542,7 @@ class KybernetesProcessor extends AudioWorkletProcessor {
     this.ceil = 6; this.ceilEff = 6; this.strength = 0.85; this.release = 1.2; this.breath = 0.4; this.depth = 6;
     this.inhale = true; this.trimPeak = 0; this.breaths = 0; this.dipped = true;
     this.metab = 1;
+    this.ear = 0; this.comfort = 0.25;
     this.resetMetab();
     this.reelToLoop = 0.4; this.reelToMult = 0.2; this.liveIn = 0;
     this.outLoop = 0.9; this.outDry = 0.12; this.outReels = 0.35; this.outSpace = 0.35;
@@ -624,6 +630,8 @@ class KybernetesProcessor extends AudioWorkletProcessor {
     this.breath = clamp(+H.breath, 0, 2);
     this.depth = clamp(+H.depth || 6, 1, 24);
     this.metab = H.metab === undefined ? 1 : clamp(+H.metab, 0, 2);
+    this.ear = H.ear === undefined ? 0.7 : clamp(+H.ear, 0, 1);
+    this.comfort = H.comfort === undefined ? 0.5 : clamp(+H.comfort, 0.1, 2);
     this.temper = H.temper === undefined ? 0.6 : clamp(+H.temper, 0, 1);
     this.M.fill(0);
     for (const p of a.matrix || []) {
@@ -868,6 +876,7 @@ class KybernetesProcessor extends AudioWorkletProcessor {
     this.limBufL.fill(0); this.limBufR.fill(0); this.limG1 = 1;
     this.govEnv = 0; this.govG = 1; this.tpL.clear(); this.tpR.clear();
     this.cmpEnv = 0; this.cmpG = 1; this.cmpT = 1;
+    this.harsh = 0; this.fat = 0;
     this.cascEnv = 0.25; this.cascG = 1; this.cascT = 1; this.xm1 = 0; this.xm2 = 0; this.xEdge = 0;
     this.lvlEnv = 0; this.lvlRef = 0; this.lvlG = 1; this.lvlT = 1;
     this.md.fill(0); this.mdG.fill(0); this.gState.fill(0); this.gCmp.fill(0); this.gS.fill(0); this.habitSet.fill(0);
@@ -1085,7 +1094,9 @@ class KybernetesProcessor extends AudioWorkletProcessor {
       x = x < 0 ? 0 : x > NB - 1 ? NB - 1 : x;
       const i0 = x | 0, fr = x - i0, i1 = i0 < NB - 1 ? i0 + 1 : i0;
       const u = user[i0] + (user[i1] - user[i0]) * fr;
-      const e = u * Math.pow(2, tilt * ((k - 11.5) / 11.5) * 1.6);
+      let e = u * Math.pow(2, tilt * ((k - 11.5) / 11.5) * 1.6);
+      // a tired ear re-carves the bank away from where hearing is sharpest
+      if (this.fat > 0 && EAR_DB[k] > 0) e *= Math.pow(10, -EAR_DB[k] * this.fat / 20);
       eff[k] = e;
       lvl[k] = benv[k] * e * this.carveNorm * 0.5;
       if (e > emax) emax = e;
@@ -1096,13 +1107,16 @@ class KybernetesProcessor extends AudioWorkletProcessor {
     for (let k = 0; k < NB; k++) if (eff[k] > emax * 0.12) { pw += lvl[k] * lvl[k]; nact++; }
     const ceil = Math.sqrt(pw / Math.max(1, nact)) * Math.pow(10, this.ceilEff / 20) + 1e-9;
     const kAtt = coef(0.02, crHz), kRel = coef(this.release * era, crHz);
-    let lo = 0, mi = 0, hi = 0, tot = 0, cen = 0, gsum = 0, gn = 0;
+    let lo = 0, mi = 0, hi = 0, tot = 0, cen = 0, gsum = 0, gn = 0, pTot = 0, pEar = 0;
     for (let k = 0; k < NB; k++) {
       const e = eff[k];
       // inverted VCA: loud bands are held down, quiet ones slowly open again
       const level = lvl[k];
       let tg = 1;
-      if (level > ceil) tg = Math.pow(ceil / level, this.strength);
+      // the ear: where hearing is most sensitive a band is held sooner, and
+      // sooner still while the ear is tired
+      const ck = EAR_DB[k] > 0 ? ceil * Math.pow(10, -EAR_DB[k] * (this.ear + this.fat) / 20) : ceil;
+      if (level > ck) tg = Math.pow(ck / level, this.strength);
       const c = cg[k];
       cg[k] = c + (tg - c) * (tg < c ? kAtt : kRel);
       const g = e * cg[k] * this.carveNorm;
@@ -1110,8 +1124,23 @@ class KybernetesProcessor extends AudioWorkletProcessor {
       const p = benv[k] * g * 0.5;
       post[k] = p;
       if (k < 8) lo += p; else if (k < 16) mi += p; else hi += p;
+      pTot += p * p; if (k >= 13) pEar += p * p * EAR_LIN[k];
       tot += p; cen += p * k;
       if (e > emax * 0.12) { gsum += -dbOf(cg[k]); gn++; }
+    }
+    // ---- fatigue: how harsh the loop sounds is its share of power above
+    // 1.25 kHz, weighted by the ear. Held above comfort, the ear tires within
+    // seconds; once it is comfortable again it recovers over a minute or so.
+    {
+      const Hs = pTot > 1e-12 ? pEar / pTot : 0;
+      this.harsh += (Hs - this.harsh) * coef(2 * sEra, crHz);
+      if (this.ear > 0) {
+        const x = this.harsh / this.comfort;
+        // tires within seconds, recovers in proportion to how comfortable it is
+        if (x > 1) this.fat += (1 / crHz) / (8 * sEra) * Math.min(2, x - 1);
+        else this.fat -= (1 / crHz) / (20 * sEra) * (1 - x);
+        this.fat = clamp(this.fat, 0, 1);
+      } else this.fat = 0;
     }
     // Normalise the carved bank so its loudest point passes at unity: the
     // carving decides which bands lead, the homeostat decides how loud.
@@ -1285,7 +1314,7 @@ class KybernetesProcessor extends AudioWorkletProcessor {
     this.ramp(R_SHR, sh * (1 - 2 * this.shiftSpread));
     this.ramp(R_SMR, clamp(this.smearBase + md[D_SMR] * 0.4 + 0.2 * wm * (1 - this.smearBase), 0, 0.95));
     // Exciter: up to the band's own level in new harmonics; warmth lets it go.
-    this.ramp(R_EXC, clamp(this.excBase + md[D_EXCT] * 0.6, 0, 1) * (1 - 0.7 * wm));
+    this.ramp(R_EXC, clamp(this.excBase + md[D_EXCT] * 0.6, 0, 1) * (1 - 0.7 * wm) * (1 - 0.8 * this.fat));
     // Harmonizer: how much of the loop passes through its two voices. The
     // intervals and window glide, so changing them never jumps.
     this.ramp(R_HMIX, clamp(this.harmBase + md[D_HARM] * 0.4, 0, 0.9));
@@ -1841,7 +1870,7 @@ class KybernetesProcessor extends AudioWorkletProcessor {
         dbOf(this.envCasc), this.P[R_SMR], this.capture >= 0 ? this.capture : -1,
         this.inhale ? 1 : 0, this.breaths,
         this.mOsp, this.mOdepth, this.mOceil, this.mP, this.mReg, this.mShifts, this.spEff,
-        this.mStalled ? 1 : 0, this.mI, this.warmA, this.tOff * this.temper, this.tP,
+        this.mStalled ? 1 : 0, this.mI, this.warmA, this.tOff * this.temper, this.tP, this.harsh, this.fat,
       ]),
     });
   }

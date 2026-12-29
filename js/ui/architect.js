@@ -119,7 +119,7 @@ export function buildArchitecture(root, api) {
       select('harm-b', 'Voice B', INTERVALS, () => getArch().harm.b, (v) => { getArch().harm.b = +v; changed('harm.b', true, 'voice B'); })));
 
   /* ---- homeostasis ---- */
-  const homeoCard = card('homeo', 'H', 'Homeostasis', 'Each band has an envelope follower driving an inverted VCA: a band that rises past the ceiling is held down, then slowly let go. The loop as a whole inhales toward the setpoint and exhales past it, and a slower metabolism keeps the breathing itself from settling into a routine.',
+  const homeoCard = card('homeo', 'H', 'Homeostasis', 'Each band has an envelope follower driving an inverted VCA: a band that rises past the ceiling is held down, then slowly let go. The loop as a whole inhales toward the setpoint and exhales past it, a slower metabolism keeps the breathing itself from settling into a routine, and an ear holds back the 2–6 kHz region, where hearing is sharpest, before the loop can lock into harshness.',
     h('div', { class: 'knobs knobs--grid' },
       knob('homeo.ceil', { label: 'Ceiling', min: 0, max: 24, format: fmt.db, title: 'How far above an even share of the spectrum a band may rise before its inverted VCA holds it down' }),
       knob('homeo.strength', { label: 'Hold', min: 0, max: 1.5, format: fmt.num, title: 'How hard a loud band is held: 1 holds it at the ceiling' }),
@@ -128,9 +128,12 @@ export function buildArchitecture(root, api) {
       knob('homeo.depth', { label: 'Depth', min: 1, max: 24, format: fmt.db, title: 'How far the loop falls on each exhale' }),
       knob('bank.q', { label: 'Precision', min: 1.5, max: 24, curve: 'log', format: fmt.q, title: 'Filter Q of the bank: 4.3 is a true third-octave, higher rings' }),
       knob('homeo.metab', { label: 'Metabolism', min: 0, max: 2, format: fmt.pct, title: 'A slower regulator that watches the breathing. When it turns clock-like or stops changing, the metabolism shifts the setpoint, depth and ceiling. 0% turns it off.' }),
+      knob('homeo.ear', { label: 'Ear', min: 0, max: 1, format: fmt.pct, title: 'Hearing in the homeostat: bands where the ear is most sensitive (2–6 kHz) are held sooner, so the top end cannot take over the loop. While the loop stays harsher than Comfort, the ear tires, holding that region down harder, re-carving the bank away from it and easing the exciter; it recovers once the sound is comfortable again. 0% turns it off.' }),
+      knob('homeo.comfort', { label: 'Comfort', min: 0.1, max: 2, curve: 'log', format: fmt.num, title: 'How much brightness the ear accepts before it tires. Lower is gentler on the ears; higher lets a bright web stay bright.' }),
       knob('homeo.temper', { label: 'Temper', min: 0, max: 1, format: fmt.pct, title: 'How far the colour wanders from the helm’s Warmth. When the web has kept one colour for a while, it leans the other way: warmer after a cold spell, colder after a warm one. 0% holds the colour still.' })),
     live.metab = h('p', { class: 'card__live', id: 'metab-live', text: 'The metabolism is resting.' }),
-    live.temper = h('p', { class: 'card__live', id: 'temper-live', text: 'Colour as the helm sets it.' }));
+    live.temper = h('p', { class: 'card__live', id: 'temper-live', text: 'Colour as the helm sets it.' }),
+    live.ear = h('p', { class: 'card__live', id: 'ear-live', text: 'The ear is listening.' }));
 
   /* ---- logic ---- */
   const srcOptions = SOURCES.map((s, i) => ({ id: i, label: `${s.code} · ${s.short}` }));
@@ -259,6 +262,12 @@ export function buildArchitecture(root, api) {
           : moved || st[18] > 0.02
             ? `Setpoint ${fmt.db(st[15])}, depth ${fmt.db(st[16])}, ceiling ${fmt.db(st[17])} · pressure ${Math.round(st[18] * 100)}% · ${st[20]} shift${st[20] === 1 ? '' : 's'} so far`
             : 'The metabolism is resting: the breathing is varied enough.';
+      }
+      if (st.length > 28) {
+        const A = getArch().homeo;
+        live.ear.textContent = A.ear === 0 ? 'The ear is off.'
+          : st[28] > 0.05 ? `The ear is tired of the top end (${st[27].toFixed(2)} against comfort ${A.comfort.toFixed(2)}): holding 2–6 kHz up to ${(6 * (A.ear + st[28])).toFixed(1)} dB lower.`
+            : `The ear is comfortable (${st[27].toFixed(2)} against ${A.comfort.toFixed(2)}).`;
       }
       if (st.length > 26) {
         const off = st[25];
