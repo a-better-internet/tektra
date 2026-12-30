@@ -299,6 +299,7 @@ document.addEventListener('keydown', (e) => {
     engageBtn.click();
   } else if (e.key === 'p' || e.key === 'P') perturb();
   else if (e.key === 's' || e.key === 'S') takeSnapshot();
+  else if (e.key === 'r' || e.key === 'R') toggleRecording();
 });
 
 /* ---------- frames from the engine ---------- */
@@ -545,6 +546,22 @@ const recBtn = architecture.live.recBtn;
 const recInfo = architecture.live.recInfo;
 const recFiles = architecture.live.recFiles;
 let recTimer = 0;
+// the record button in the bar, and the panel that offers the file once it is done
+const recTop = $('#rec-top');
+const recTopTime = recTop.querySelector('.rec-time');
+const recTopLabel = recTop.querySelector('.rec-label');
+const recSaved = $('#rec-saved');
+const recSavedFiles = $('#rec-saved-files');
+const recSavedNote = $('#rec-saved-note');
+$('#rec-saved-x').addEventListener('click', () => { recSaved.hidden = true; });
+document.addEventListener('pointerdown', (e) => { if (!recSaved.hidden && !e.target.closest('.rec-top')) recSaved.hidden = true; });
+function setRecUI(on) {
+  recTop.classList.toggle('is-rec', on);
+  recTop.setAttribute('aria-pressed', String(on));
+  recTopLabel.textContent = on ? 'Stop' : 'Record';
+  recTopTime.hidden = !on;
+  recTop.title = on ? 'Stop recording (R)' : 'Record the output as a 24-bit / 48 kHz WAV (R)';
+}
 const mb = (n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(2)} GB` : `${(n / 1048576).toFixed(1)} MB`);
 const dbfs = (v) => (v > 0 ? `${(20 * Math.log10(v)).toFixed(1)} dBFS` : '—');
 
@@ -559,6 +576,7 @@ function offerFile(file, name, multi) {
   what.textContent = ` · ${clock(file.seconds)} · ${mb(file.blob.size)}`;
   li.append(a, what);
   recFiles.append(li);
+  recSavedFiles.append(li.cloneNode(true));
 }
 
 let recName = '';
@@ -569,14 +587,15 @@ engine.addEventListener('rec-file', (e) => {
   }
 });
 
-recBtn.addEventListener('click', async () => {
+async function toggleRecording() {
   if (engine.recorder) {
     clearInterval(recTimer);
     const r = engine.recorder;
-    recBtn.disabled = true;
+    recBtn.disabled = true; recTop.disabled = true;
     const files = await engine.stopRecording();
-    recBtn.disabled = false;
+    recBtn.disabled = false; recTop.disabled = false;
     recBtn.textContent = 'Record output';
+    setRecUI(false);
     const last = files[files.length - 1];
     if (last) offerFile(last, recName, files.length > 1);
     const clip = r.clipped ? `${r.clipped} samples clipped` : 'no samples clipped';
@@ -584,20 +603,29 @@ recBtn.addEventListener('click', async () => {
       ? `Recorded ${clock(r.seconds)} · peak ${dbfs(r.peak)} · ${clip}.`
       : 'Nothing was recorded: the system was halted the whole time.';
     if (files.length && window.top !== window.self) recInfo.append(' If saving does nothing in this view, open the instrument on its own page.');
+    if (files.length) {
+      recSavedNote.textContent = `${clock(r.seconds)} · 24-bit / 48 kHz · peak ${dbfs(r.peak)} · ${clip}.${window.top !== window.self ? ' If saving does nothing in this view, open the instrument on its own page.' : ''}`;
+      recSaved.hidden = false;
+    }
     log(`Recording stopped: ${clock(r.seconds)}, peak ${dbfs(r.peak)}, ${clip}.`);
     return;
   }
   if (!engine.running) { notify('Engage the system before recording.', 'error'); return; }
   recName = `kybernetes-${arch.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '')}`;
   recFiles.replaceChildren();
+  recSavedFiles.replaceChildren();
+  recSaved.hidden = true;
   engine.startRecording({
     title: `Kybernetes · ${arch.name}`,
     comment: `Architecture code: ${encodeArch(arch)}`,
   });
   recBtn.textContent = 'Stop recording';
+  setRecUI(true);
   const show = () => {
     const r = engine.recorder;
     if (!r) return;
+    const t = clock(r.seconds);
+    recTopTime.textContent = t.startsWith('00:') ? t.slice(3) : t;
     const clip = r.clipped ? `${r.clipped} clipped` : 'no clipping';
     recInfo.textContent = `Recording ${clock(r.seconds)} · ${mb(r.bytes)} · peak ${dbfs(r.peak)} · ${clip}${engine.running ? '' : ' · paused while halted'}`;
   };
@@ -605,7 +633,9 @@ recBtn.addEventListener('click', async () => {
   recTimer = setInterval(show, 500);
   const rate = engine.ctx.sampleRate;
   log(`Recording started: 24-bit / 48 kHz WAV${rate === 48000 ? ', exactly as the engine makes it' : `, converted from the browser’s ${(rate / 1000).toFixed(1)} kHz`}.`);
-});
+}
+recBtn.addEventListener('click', toggleRecording);
+recTop.addEventListener('click', toggleRecording);
 
 /* ---------- first words ---------- */
 

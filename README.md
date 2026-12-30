@@ -79,7 +79,7 @@ Then open <http://localhost:8000> and press **Engage**. It needs a current Chrom
 
 **Era** stretches every slow process: band release, breath, glide, habituation, gate slew, warmth and Temper. It runs from *Weather* (seconds) through *Tide* and *Season* to *Aeon* (tens of minutes). Systems like this need hours to show what they are.
 
-Keyboard: <kbd>Space</kbd> engages or halts, <kbd>P</kbd> perturbs, <kbd>S</kbd> takes a snapshot, and <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>Z</kbd> undoes. Knobs respond to dragging (Shift for fine), arrow keys, or the scroll wheel once focused. Double-click resets a knob to its default.
+Keyboard: <kbd>Space</kbd> engages or halts, <kbd>P</kbd> perturbs, <kbd>S</kbd> takes a snapshot, <kbd>R</kbd> starts or stops recording, and <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>Z</kbd> undoes. Knobs respond to dragging (Shift for fine), arrow keys, or the scroll wheel once focused. Double-click resets a knob to its default.
 
 The architecture is saved in the browser's local storage. Loaded sounds are not saved.
 
@@ -95,7 +95,7 @@ The signal chain is gain-staged to stay clean:
 
 No sample can reach full scale. Every architecture peaks at or below −1 dBTP. With every control turned to its maximum at once, true peaks stay within 0.1 dB of the ceiling.
 
-**Record output** captures the finished signal straight from the engine, after the limiter and before the Level knob. Files are always **24-bit / 48 kHz** PCM WAV.
+**Record** (the red button at the top, or <kbd>R</kbd>) captures the finished signal straight from the engine, after the limiter and before the Level knob. Files are always **24-bit / 48 kHz** PCM WAV.
 * **Exact at 48 kHz:** the engine asks the browser for 48 kHz, and when it gets it nothing is converted. In testing, a browser recording matched the offline engine sample for sample.
 * **Converted otherwise:** a browser that keeps the sound device's own rate (44.1 or 96 kHz, say) is converted to 48 kHz by a windowed-sinc resampler (Kaiser window, 32 zero crossings each side). In tests it was flat to 19 kHz within 0.2 dB, everything other than the tone was more than 118 dB down, anything above 24 kHz was rejected by 120 dB, and the length came out exact. The log says which happened.
 * **Self-describing:** each file is tagged with the architecture's name and code.

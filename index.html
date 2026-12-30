@@ -33,6 +33,14 @@
       </div>
       <button type="button" class="btn btn--ghost btn--snap" data-snapshot title="Keep the current architecture and helm (S)">Snapshot</button>
       <button type="button" class="btn btn--ghost" data-perturb disabled title="Strike a short burst into the loop (P)">Perturb</button>
+      <div class="rec-top">
+        <button type="button" class="btn btn--rec" id="rec-top" aria-pressed="false" title="Record the output as a 24-bit / 48 kHz WAV (R)"><span class="rec-dot" aria-hidden="true"></span><span class="rec-label">Record</span><span class="rec-time" hidden>00:00</span></button>
+        <div class="rec-saved" id="rec-saved" role="dialog" aria-label="Recording ready" hidden>
+          <p class="rec-saved__head">Recording ready <button type="button" class="rec-saved__x" id="rec-saved-x" aria-label="Close">×</button></p>
+          <ul class="rec-saved__files" id="rec-saved-files"></ul>
+          <p class="rec-saved__note" id="rec-saved-note"></p>
+        </div>
+      </div>
       <button type="button" class="btn btn--engage" id="engage" aria-pressed="false" title="Start or halt the system (Space)">Engage</button>
     </div>
   </div>
@@ -196,7 +204,7 @@
 </main>
 
 <footer class="foot">
-  <p><kbd>Space</kbd> engage or halt · <kbd>P</kbd> perturb · <kbd>S</kbd> snapshot · <kbd>Ctrl</kbd> <kbd>Z</kbd> undo · <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> redo · Knobs: drag, arrow keys, or scroll while focused · double-click resets</p>
+  <p><kbd>Space</kbd> engage or halt · <kbd>P</kbd> perturb · <kbd>S</kbd> snapshot · <kbd>R</kbd> record · <kbd>Ctrl</kbd> <kbd>Z</kbd> undo · <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> redo · Knobs: drag, arrow keys, or scroll while focused · double-click resets</p>
   <p>Nothing in this instrument draws a random number while it runs. The same architecture, left alone, takes the same path.</p>
 </footer>
 

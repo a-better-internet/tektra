@@ -121,6 +121,32 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .is-running .chip { color: var(--void) !important; background: var(--signal); border-color: var(--signal); }
 .bar__actions { display: flex; gap: 8px; }
 
+/* ---------- record, in the bar ---------- */
+.rec-top { position: relative; }
+.btn--rec {
+  gap: 8px; min-height: 40px; min-width: 112px; justify-content: center;
+  font: 400 12px/1 var(--f-display); letter-spacing: 0.2em; text-transform: uppercase;
+  background: transparent; border-color: var(--alarm); color: var(--ink);
+}
+.btn--rec:hover { border-color: var(--alarm); background: color-mix(in srgb, var(--alarm) 14%, transparent); }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--alarm); flex: none; }
+.btn--rec.is-rec { background: var(--alarm); color: var(--void); }
+.btn--rec.is-rec .rec-dot { background: var(--void); border-radius: 2px; animation: rec-pulse 1.2s ease-in-out infinite; }
+.rec-time { font: 500 12px/1 var(--f-data); letter-spacing: 0.02em; text-transform: none; }
+@keyframes rec-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .btn--rec.is-rec .rec-dot { animation: none; } }
+.rec-saved {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 6; width: min(340px, calc(100vw - 32px));
+  padding: 12px 14px; background: var(--panel-2); border: 1px solid var(--alarm); border-radius: var(--r);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); display: grid; gap: 8px;
+}
+.rec-saved[hidden] { display: none; }
+.rec-saved__head { display: flex; justify-content: space-between; align-items: center; font: 400 10.5px/1.2 var(--f-display); letter-spacing: 0.18em; text-transform: uppercase; }
+.rec-saved__x { background: none; border: 0; color: var(--dim); font-size: 20px; line-height: 1; cursor: pointer; min-width: 32px; min-height: 32px; }
+.rec-saved__files { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 12.5px; }
+.rec-saved__files a { color: var(--signal-hi); font-weight: 600; word-break: break-all; }
+.rec-saved__note { margin: 0; font-size: 12px; color: var(--dim); }
+
 /* ---------- buttons and fields ---------- */
 
 .btn {
